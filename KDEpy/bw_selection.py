@@ -160,8 +160,13 @@ def improved_sheather_jones(data, weights=None):
         data = data[weights > 0]
         weights = weights[weights > 0]
 
-    # Setting `percentile` higher decreases the chance of overflow
-    xmesh = autogrid(data, boundary_abs=6, num_points=n, boundary_rel=0.5)
+    if data.size == 0 or np.ptp(data) == 0:
+        raise ValueError("ISJ needs data with a nonzero range.")
+
+    # Pad the grid relative to the data range only. An absolute padding (in
+    # data units) makes the grid too coarse for small-valued data, so the
+    # selected bandwidth would not scale with the data.
+    xmesh = autogrid(data, boundary_abs=0, num_points=n, boundary_rel=0.5)
     data = data.ravel()
     xmesh = xmesh.ravel()
 

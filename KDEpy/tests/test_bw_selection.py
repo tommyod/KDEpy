@@ -45,6 +45,23 @@ def test_isj_bw_weights_same_as_resampling(data, execution_number):
     )
 
 
+@pytest.mark.parametrize("scale", [1e-4, 1e-2, 1e2, 1e4])
+def test_isj_scales_with_data(scale):
+    x = np.random.default_rng(0).standard_normal((1000, 1))
+    assert improved_sheather_jones(scale * x) == pytest.approx(scale * improved_sheather_jones(x), rel=1e-6)
+
+
+@pytest.mark.parametrize("n", [1000, 10000])
+def test_isj_close_to_amise_optimum_on_normal_data(n):
+    x = np.random.default_rng(0).standard_normal((n, 1))
+    assert improved_sheather_jones(x) == pytest.approx((4 / 3) ** 0.2 * n**-0.2, rel=0.1)
+
+
+def test_isj_zero_range_raises():
+    with pytest.raises(ValueError):
+        improved_sheather_jones(np.full((50, 1), 2.0))
+
+
 if __name__ == "__main__":
     # --durations=10  <- May be used to show potentially slow tests
     pytest.main(args=[__file__, "--doctest-modules", "-v", "--durations=15"])
