@@ -223,6 +223,20 @@ class TestKernelFunctions:
         assert np.allclose(standard_deviation, DESIRED_STD, rtol=1e-03)
 
 
+@pytest.mark.parametrize("bw", [0.01, 1.0, 1e4])
+def test_gaussian_practical_support_scales_with_bw(bw):
+    from KDEpy.kernel_funcs import gaussian
+
+    assert gaussian.practical_support(bw) / bw == pytest.approx(gaussian.practical_support(1.0), rel=1e-3)
+
+
+def test_automatic_grid_works_for_very_large_bandwidth():
+    from KDEpy import FFTKDE
+
+    x, y = FFTKDE(bw=1e4).fit(np.array([0.0, 1.0, 2.0])).evaluate()
+    assert np.all(np.isfinite(y))
+
+
 if __name__ == "__main__":
     # --durations=10  <- May be used to show potentially slow tests
     pytest.main(args=[__file__, "--doctest-modules", "-v", "--durations=15"])

@@ -153,7 +153,10 @@ class TreeKDE(BaseKDE):
         maximal_bw = np.max(bw)
         if not eps > 0:
             raise ValueError("eps must be > 0.")
-        kernel_radius = self.kernel.practical_support(maximal_bw, eps)
+        # `eps` is an absolute tolerance on the kernel value, while
+        # `practical_support` takes a tolerance relative to the kernel's peak.
+        peak = self.kernel.evaluate(0.0, bw=maximal_bw)[0]
+        kernel_radius = self.kernel.practical_support(maximal_bw, min(eps / peak, 0.5))
 
         # Since we iterate through grid points, we need the maximum bw to
         # ensure that we get data points that are close enough
