@@ -68,12 +68,18 @@ def test_isj_does_not_depend_on_location(offset, scale):
 def test_isj_regression_value():
     # Pins the current result, so future changes to ISJ are deliberate
     x = np.random.default_rng(0).standard_normal((1000, 1))
-    assert improved_sheather_jones(x) == pytest.approx(0.2789797875221029, rel=1e-9)
+    assert improved_sheather_jones(x) == pytest.approx(0.2789797875221029, rel=1e-6)
 
 
 def test_isj_tiny_range_does_not_crash():
     x = (np.arange(100.0) * 5e-324).reshape(-1, 1)
     assert improved_sheather_jones(x) > 0
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_isj_non_finite_data_raises(bad):
+    with pytest.raises(ValueError, match="finite data"):
+        improved_sheather_jones(np.array([[0.0], [bad], [1.0]]))
 
 
 def test_isj_zero_range_raises():

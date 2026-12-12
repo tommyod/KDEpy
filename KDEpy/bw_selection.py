@@ -171,11 +171,13 @@ def improved_sheather_jones(data, weights=None):
 
     if data.size == 0:
         raise ValueError("ISJ needs at least one observation (with positive weight, if weights are given).")
+    if not np.all(np.isfinite(data)):
+        raise ValueError("ISJ needs finite data (no NaN or inf).")
     data_range = np.ptp(data)
     if data_range == 0:
         raise ValueError("ISJ needs data with a nonzero range; use a numeric bw or 'silverman' instead.")
     if not np.isfinite(data_range):
-        raise ValueError("ISJ needs data with a finite range.")
+        raise ValueError("The range of the data overflows; rescale the data before using ISJ.")
 
     # The bandwidth does not depend on the location of the data and scales
     # with its range. Mapping the data onto [0, 1] keeps the grid spacing well
