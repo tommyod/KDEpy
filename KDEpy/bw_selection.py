@@ -148,6 +148,15 @@ def improved_sheather_jones(data, weights=None):
     weights: array-like, optional
         One weight per data point. Must have shape (obs,). If None is
         passed, uniform weights are used.
+
+    Raises
+    ------
+    ValueError
+        If the data is not one-dimensional, has no observations with positive
+        weight, has zero range, or if the root finding does not converge
+        (typical for very small samples, roughly fewer than 10 points). In
+        those cases, use a numeric bandwidth or a rule of thumb such as
+        'silverman'.
     """
     obs, dims = data.shape
     if not dims == 1:
@@ -160,8 +169,15 @@ def improved_sheather_jones(data, weights=None):
         data = data[weights > 0]
         weights = weights[weights > 0]
 
-    if data.size == 0 or np.ptp(data) == 0:
-        raise ValueError("ISJ needs data with a nonzero range.")
+    if data.size == 0:
+        raise ValueError("ISJ needs at least one observation with positive weight.")
+    if np.ptp(data) == 0:
+        raise ValueError("ISJ needs data with a nonzero range; use a numeric bw or 'silverman' instead.")
+
+    # The bandwidth does not depend on the location of the data. Shifting it
+    # to start at zero keeps the grid spacing well above the floating point
+    # resolution for data with a large offset (e.g. timestamps).
+    data = data - np.min(data)
 
     # Pad the grid relative to the data range only. An absolute padding (in
     # data units) makes the grid too coarse for small-valued data, so the
