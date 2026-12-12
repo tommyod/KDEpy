@@ -114,9 +114,10 @@ class TreeKDE(BaseKDE):
             number of grid points in each dimension. If None, a grid will be
             automatically created.
         eps: float
-            The maximal total error in absolute terms when estimating the
-            effective support of a kernel which has infinite support. Setting
-            this too high will produced a jagged estimate.
+            Absolute tolerance on the kernel value used to truncate kernels
+            with infinite support: a kernel is truncated where it falls below
+            `eps`, or below 1e-4 times its peak value if that is stricter.
+            Setting this too high will produce a jagged estimate.
 
         Returns
         -------
@@ -155,8 +156,10 @@ class TreeKDE(BaseKDE):
             raise ValueError("eps must be > 0.")
         # `eps` is an absolute tolerance on the kernel value, while
         # `practical_support` takes a tolerance relative to the kernel's peak.
-        peak = self.kernel.evaluate(0.0, bw=maximal_bw)[0]
-        kernel_radius = self.kernel.practical_support(maximal_bw, min(eps / peak, 0.5))
+        # Never truncate less tightly than the default relative tolerance, so
+        # that very wide kernels are not cut off close to their peak.
+        peak = self.kernel.evaluate(np.zeros((1, dims)), bw=maximal_bw, norm=self.norm)[0]
+        kernel_radius = self.kernel.practical_support(maximal_bw, min(eps / peak, 10e-5))
 
         # Since we iterate through grid points, we need the maximum bw to
         # ensure that we get data points that are close enough

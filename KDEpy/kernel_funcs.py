@@ -274,6 +274,21 @@ class Kernel(collections.abc.Callable):
         Return the support for practical purposes. Used to find a support value
         for computations for kernel functions without finite (bounded) support.
 
+        Parameters
+        ----------
+        bw : float
+            The bandwidth.
+        atol : float
+            Tolerance relative to the kernel's peak value: a kernel with
+            infinite support is truncated where it falls below ``atol`` times
+            its value at zero. The truncation radius is therefore proportional
+            to ``bw``.
+
+        Returns
+        -------
+        float
+            The (practical) support radius.
+
         Examples
         --------
         >>> kernel = Kernel(gaussian, var=1, support=np.inf)
@@ -301,9 +316,16 @@ class Kernel(collections.abc.Callable):
             def f(x):
                 return self.evaluate(x, bw=bw)[0] - atol * peak
 
+            # Heavy-tailed kernels need a wider bracket for small tolerances
+            upper = 20 * bw
+            for _ in range(60):
+                if f(upper) < 0:
+                    break
+                upper *= 2
+
             try:
                 xtol = 1e-3 * bw
-                ans = brentq(f, a=0, b=20 * bw, xtol=xtol, full_output=False)
+                ans = brentq(f, a=0, b=upper, xtol=xtol, full_output=False)
                 return ans + xtol
             except ValueError:
                 msg = (
