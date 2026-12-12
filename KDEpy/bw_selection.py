@@ -148,6 +148,15 @@ def improved_sheather_jones(data, weights=None):
     weights: array-like, optional
         One weight per data point. Must have shape (obs,). If None is
         passed, uniform weights are used.
+
+    Raises
+    ------
+    ValueError
+        If the data is not one-dimensional, contains NaN or inf, has no
+        observations (with positive weight), has zero range, or if the root
+        finding does not converge (typical when there are very few distinct
+        values, roughly fewer than 10). In those cases, use a numeric
+        bandwidth or a rule of thumb such as 'silverman'.
     """
     obs, dims = data.shape
     if not dims == 1:
@@ -160,13 +169,31 @@ def improved_sheather_jones(data, weights=None):
         data = data[weights > 0]
         weights = weights[weights > 0]
 
-    # Setting `percentile` higher decreases the chance of overflow
-    xmesh = autogrid(data, boundary_abs=6, num_points=n, boundary_rel=0.5)
+    if data.size == 0:
+        raise ValueError("ISJ needs at least one observation (with positive weight, if weights are given).")
+    if not np.all(np.isfinite(data)):
+        raise ValueError("ISJ needs finite data (no NaN or inf).")
+    data_range = np.ptp(data)
+    if data_range == 0:
+        raise ValueError("ISJ needs data with a nonzero range; use a numeric bw or 'silverman' instead.")
+    if not np.isfinite(data_range):
+        raise ValueError("The range of the data overflows; rescale the data before using ISJ.")
+
+    # The bandwidth does not depend on the location of the data and scales
+    # with its range. Mapping the data onto [0, 1] keeps the grid spacing well
+    # above the floating point resolution for data with a large offset (e.g.
+    # timestamps) or a tiny range; the bandwidth is scaled back at the end.
+    data = (data - np.min(data)) / data_range
+
+    # Pad the grid relative to the data range only. An absolute padding (in
+    # data units) makes the grid too coarse for small-valued data, so the
+    # selected bandwidth would not scale with the data.
+    xmesh = autogrid(data, boundary_abs=0, num_points=n, boundary_rel=0.5)
     data = data.ravel()
     xmesh = xmesh.ravel()
 
     # Create an equidistant grid
-    R = np.max(data) - np.min(data)
+    R = xmesh[-1] - xmesh[0]
     # dx = R / (n - 1)
     data = data.ravel()
     N = len(np.unique(data))
@@ -204,7 +231,9 @@ def improved_sheather_jones(data, weights=None):
 
     # Due to overflow, some values might be smaller than zero, correct it
     # density[density < 0] = 0.
-    bandwidth = np.sqrt(t_star) * R
+
+    # map [0, 1] back to xmesh grid, then back to the units of the data
+    bandwidth = np.sqrt(t_star) * R * data_range
     return bandwidth
 
 
