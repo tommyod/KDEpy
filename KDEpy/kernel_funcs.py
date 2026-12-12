@@ -234,6 +234,11 @@ def sigmoid(x, dims=1):
     return 1 / (np.pi * np.cosh(x))
 
 
+# Default tolerance, relative to a kernel's peak, for truncating kernels with
+# infinite support (see Kernel.practical_support).
+PRACTICAL_SUPPORT_RTOL = 10e-5
+
+
 class Kernel(collections.abc.Callable):
     def __init__(self, function, var=1, support=3):
         """
@@ -269,18 +274,33 @@ class Kernel(collections.abc.Callable):
         # unit variance.
         self.support = support / np.sqrt(self.var)
 
-    def practical_support(self, bw, atol=10e-5):
+    def practical_support(self, bw, atol=PRACTICAL_SUPPORT_RTOL):
         """
         Return the support for practical purposes. Used to find a support value
         for computations for kernel functions without finite (bounded) support.
+
+        Parameters
+        ----------
+        bw : float
+            The bandwidth.
+        atol : float
+            Tolerance relative to the kernel's peak value: a kernel with
+            infinite support is truncated where it falls below ``atol`` times
+            its value at zero. The truncation radius is therefore proportional
+            to ``bw``.
+
+        Returns
+        -------
+        float
+            The (practical) support radius.
 
         Examples
         --------
         >>> kernel = Kernel(gaussian, var=1, support=np.inf)
         >>> kernel.practical_support(bw=1)
-        3.8994...
+        4.2...
         >>> kernel.practical_support(bw=2)
-        7.4331...
+        8.5...
         """
         # If the kernel has finite support, return the support accounting for
         # the bw
@@ -289,19 +309,33 @@ class Kernel(collections.abc.Callable):
 
         # If the function does not have finite support, find a practical value
         else:
+            if not 0 < atol < 1:
+                raise ValueError("atol must be strictly between 0 and 1.")
+
+            # `atol` is interpreted RELATIVE to the kernel's peak value.
+            # An absolute cutoff makes the truncation radius (in units of bw)
+            # depend on the numeric scale of bw, since the peak density is
+            # ~ 1/bw: large bandwidths get truncated close to the peak and
+            # eventually fail outright when peak < atol. Relative tolerance
+            # gives a scale-invariant truncation radius for every bw.
+            peak = self.evaluate(0.0, bw=bw)[0]
 
             def f(x):
-                return self.evaluate(x, bw=bw)[0] - atol
+                return self.evaluate(x, bw=bw)[0] - atol * peak
+
+            # Heavy-tailed kernels need a wider bracket for small tolerances
+            upper = 20 * bw
+            for _ in range(60):
+                if f(upper) < 0:
+                    break
+                upper *= 2
 
             try:
-                xtol = 1e-3
-                ans = brentq(f, a=0, b=8 * bw, xtol=xtol, full_output=False)
+                xtol = 1e-3 * bw
+                ans = brentq(f, a=0, b=upper, xtol=xtol, full_output=False)
                 return ans + xtol
             except ValueError:
-                msg = (
-                    "Unable to solve for support numerically. Use a "
-                    + "kernel with finite support or scale data to smaller bw."
-                )
+                msg = "Unable to solve for support numerically. Use a kernel with finite support."
                 raise ValueError(msg)
 
     def evaluate(self, x, bw=1, norm=2):

@@ -223,6 +223,72 @@ class TestKernelFunctions:
         assert np.allclose(standard_deviation, DESIRED_STD, rtol=1e-03)
 
 
+@pytest.mark.parametrize("kernel_name", ["gaussian", "exp", "logistic", "sigmoid"])
+@pytest.mark.parametrize("bw", [1e-3, 1.0, 1e4])
+def test_practical_support_is_proportional_to_bw(kernel_name, bw):
+    import KDEpy.kernel_funcs as kf
+
+    kernel = getattr(kf, kernel_name)
+    assert kernel.practical_support(bw) / bw == pytest.approx(kernel.practical_support(1.0), rel=1e-9)
+
+
+@pytest.mark.parametrize("kernel_name", ["gaussian", "exp", "logistic", "sigmoid"])
+def test_practical_support_with_tiny_tolerance(kernel_name):
+    import KDEpy.kernel_funcs as kf
+
+    kernel = getattr(kf, kernel_name)
+    radius = kernel.practical_support(1.0, atol=1e-16)
+    assert kernel.evaluate(radius)[0] <= 1e-16 * kernel.evaluate(0.0)[0] * 1.01
+
+
+@pytest.mark.parametrize("bw", [2000.0, 1e4])
+def test_automatic_grid_integrates_to_one_for_very_large_bandwidth(bw):
+    from KDEpy import FFTKDE
+
+    x, y = FFTKDE(bw=bw).fit(np.array([0.0, 1.0, 2.0])).evaluate(2**12)
+    assert np.sum(y) * (x[1] - x[0]) == pytest.approx(1.0, abs=1e-3)
+
+
+@pytest.mark.parametrize("bw", [1e-2, 1.0, 1e3])
+def test_treekde_matches_naivekde_across_bandwidths(bw):
+    from KDEpy import NaiveKDE, TreeKDE
+
+    data = np.random.default_rng(0).standard_normal(200) * bw
+    x = np.linspace(-6 * bw, 6 * bw, 301)
+    tree = TreeKDE(bw=bw).fit(data).evaluate(x)
+    naive = NaiveKDE(bw=bw).fit(data).evaluate(x)
+    assert np.max(np.abs(tree - naive)) < 1e-3 * np.max(naive)
+
+
+def test_treekde_matches_naivekde_in_2d_with_wide_kernel():
+    from KDEpy import NaiveKDE, TreeKDE
+
+    data = np.random.default_rng(1).standard_normal((100, 2)) * 50
+    grid = np.random.default_rng(2).uniform(-200, 200, size=(200, 2))
+    tree = TreeKDE(bw=50).fit(data).evaluate(grid)
+    naive = NaiveKDE(bw=50).fit(data).evaluate(grid)
+    assert np.max(np.abs(tree - naive)) < 1e-3 * np.max(naive)
+
+
+def test_treekde_default_eps_is_accurate_at_unit_bandwidth():
+    # Passing eps straight through as a relative tolerance truncates too early
+    from KDEpy import NaiveKDE, TreeKDE
+
+    data = np.random.default_rng(3).standard_normal(1000)
+    x = np.linspace(-5, 5, 501)
+    tree = TreeKDE(bw=1.0).fit(data).evaluate(x)
+    naive = NaiveKDE(bw=1.0).fit(data).evaluate(x)
+    assert np.max(np.abs(tree - naive)) < 1e-4 * np.max(naive)
+
+
+@pytest.mark.parametrize("atol", [0.0, -1e-3, 1.0, 2.0])
+def test_practical_support_rejects_invalid_tolerance(atol):
+    from KDEpy.kernel_funcs import gaussian
+
+    with pytest.raises(ValueError, match="atol"):
+        gaussian.practical_support(1.0, atol=atol)
+
+
 if __name__ == "__main__":
     # --durations=10  <- May be used to show potentially slow tests
     pytest.main(args=[__file__, "--doctest-modules", "-v", "--durations=15"])
