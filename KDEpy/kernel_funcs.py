@@ -234,6 +234,11 @@ def sigmoid(x, dims=1):
     return 1 / (np.pi * np.cosh(x))
 
 
+# Default tolerance, relative to a kernel's peak, for truncating kernels with
+# infinite support (see Kernel.practical_support).
+PRACTICAL_SUPPORT_RTOL = 10e-5
+
+
 class Kernel(collections.abc.Callable):
     def __init__(self, function, var=1, support=3):
         """
@@ -269,7 +274,7 @@ class Kernel(collections.abc.Callable):
         # unit variance.
         self.support = support / np.sqrt(self.var)
 
-    def practical_support(self, bw, atol=10e-5):
+    def practical_support(self, bw, atol=PRACTICAL_SUPPORT_RTOL):
         """
         Return the support for practical purposes. Used to find a support value
         for computations for kernel functions without finite (bounded) support.
@@ -304,6 +309,8 @@ class Kernel(collections.abc.Callable):
 
         # If the function does not have finite support, find a practical value
         else:
+            if not 0 < atol < 1:
+                raise ValueError("atol must be strictly between 0 and 1.")
 
             # `atol` is interpreted RELATIVE to the kernel's peak value.
             # An absolute cutoff makes the truncation radius (in units of bw)
@@ -328,10 +335,7 @@ class Kernel(collections.abc.Callable):
                 ans = brentq(f, a=0, b=upper, xtol=xtol, full_output=False)
                 return ans + xtol
             except ValueError:
-                msg = (
-                    "Unable to solve for support numerically. Use a "
-                    + "kernel with finite support or scale data to smaller bw."
-                )
+                msg = "Unable to solve for support numerically. Use a kernel with finite support."
                 raise ValueError(msg)
 
     def evaluate(self, x, bw=1, norm=2):

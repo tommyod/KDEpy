@@ -11,6 +11,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from KDEpy.BaseKDE import BaseKDE
+from KDEpy.kernel_funcs import PRACTICAL_SUPPORT_RTOL
 
 
 class TreeKDE(BaseKDE):
@@ -117,7 +118,10 @@ class TreeKDE(BaseKDE):
             Absolute tolerance on the kernel value used to truncate kernels
             with infinite support: a kernel is truncated where it falls below
             `eps`, or below 1e-4 times its peak value if that is stricter.
-            Setting this too high will produce a jagged estimate.
+            `eps * sqrt(obs)` is also passed to the KD-tree as its approximate
+            search tolerance, so large values can skip points inside the
+            truncation radius. Setting this too high will produce a jagged
+            estimate.
 
         Returns
         -------
@@ -159,7 +163,7 @@ class TreeKDE(BaseKDE):
         # Never truncate less tightly than the default relative tolerance, so
         # that very wide kernels are not cut off close to their peak.
         peak = self.kernel.evaluate(np.zeros((1, dims)), bw=maximal_bw, norm=self.norm)[0]
-        kernel_radius = self.kernel.practical_support(maximal_bw, min(eps / peak, 10e-5))
+        kernel_radius = self.kernel.practical_support(maximal_bw, min(eps / peak, PRACTICAL_SUPPORT_RTOL))
 
         # Since we iterate through grid points, we need the maximum bw to
         # ensure that we get data points that are close enough

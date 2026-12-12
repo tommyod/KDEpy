@@ -270,6 +270,25 @@ def test_treekde_matches_naivekde_in_2d_with_wide_kernel():
     assert np.max(np.abs(tree - naive)) < 1e-3 * np.max(naive)
 
 
+def test_treekde_default_eps_is_accurate_at_unit_bandwidth():
+    # Passing eps straight through as a relative tolerance truncates too early
+    from KDEpy import NaiveKDE, TreeKDE
+
+    data = np.random.default_rng(3).standard_normal(1000)
+    x = np.linspace(-5, 5, 501)
+    tree = TreeKDE(bw=1.0).fit(data).evaluate(x)
+    naive = NaiveKDE(bw=1.0).fit(data).evaluate(x)
+    assert np.max(np.abs(tree - naive)) < 1e-4 * np.max(naive)
+
+
+@pytest.mark.parametrize("atol", [0.0, -1e-3, 1.0, 2.0])
+def test_practical_support_rejects_invalid_tolerance(atol):
+    from KDEpy.kernel_funcs import gaussian
+
+    with pytest.raises(ValueError, match="atol"):
+        gaussian.practical_support(1.0, atol=atol)
+
+
 if __name__ == "__main__":
     # --durations=10  <- May be used to show potentially slow tests
     pytest.main(args=[__file__, "--doctest-modules", "-v", "--durations=15"])
