@@ -152,11 +152,11 @@ def improved_sheather_jones(data, weights=None):
     Raises
     ------
     ValueError
-        If the data is not one-dimensional, has no observations with positive
-        weight, has zero range, or if the root finding does not converge
-        (typical for very small samples, roughly fewer than 10 points). In
-        those cases, use a numeric bandwidth or a rule of thumb such as
-        'silverman'.
+        If the data is not one-dimensional, contains NaN or inf, has no
+        observations (with positive weight), has zero range, or if the root
+        finding does not converge (typical when there are very few distinct
+        values, roughly fewer than 10). In those cases, use a numeric
+        bandwidth or a rule of thumb such as 'silverman'.
     """
     obs, dims = data.shape
     if not dims == 1:
@@ -170,14 +170,18 @@ def improved_sheather_jones(data, weights=None):
         weights = weights[weights > 0]
 
     if data.size == 0:
-        raise ValueError("ISJ needs at least one observation with positive weight.")
-    if np.ptp(data) == 0:
+        raise ValueError("ISJ needs at least one observation (with positive weight, if weights are given).")
+    data_range = np.ptp(data)
+    if data_range == 0:
         raise ValueError("ISJ needs data with a nonzero range; use a numeric bw or 'silverman' instead.")
+    if not np.isfinite(data_range):
+        raise ValueError("ISJ needs data with a finite range.")
 
-    # The bandwidth does not depend on the location of the data. Shifting it
-    # to start at zero keeps the grid spacing well above the floating point
-    # resolution for data with a large offset (e.g. timestamps).
-    data = data - np.min(data)
+    # The bandwidth does not depend on the location of the data and scales
+    # with its range. Mapping the data onto [0, 1] keeps the grid spacing well
+    # above the floating point resolution for data with a large offset (e.g.
+    # timestamps) or a tiny range; the bandwidth is scaled back at the end.
+    data = (data - np.min(data)) / data_range
 
     # Pad the grid relative to the data range only. An absolute padding (in
     # data units) makes the grid too coarse for small-valued data, so the
@@ -226,8 +230,8 @@ def improved_sheather_jones(data, weights=None):
     # Due to overflow, some values might be smaller than zero, correct it
     # density[density < 0] = 0.
 
-    # map [0, 1] back to xmesh grid
-    bandwidth = np.sqrt(t_star) * R
+    # map [0, 1] back to xmesh grid, then back to the units of the data
+    bandwidth = np.sqrt(t_star) * R * data_range
     return bandwidth
 
 
